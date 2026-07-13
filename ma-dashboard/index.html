@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWM M&amp;A Tracker</title>
+<style>
+  :root {
+    --page:           #f9f9f7;
+    --surface-1:      #fcfcfb;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --stage-announced:     #2a78d6;
+    --stage-in-discussion: #1baf7a;
+    --stage-rumored:       #eda100;
+    --stage-completed:     #008300;
+    --seq:             #2a78d6;
+    --ghost:           rgba(11,11,11,0.05);
+    --accent:          #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:           #0d0d0d;
+      --surface-1:      #1a1a19;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --stage-announced:     #3987e5;
+      --stage-in-discussion: #199e70;
+      --stage-rumored:       #c98500;
+      --stage-completed:     #008300;
+      --seq:             #3987e5;
+      --ghost:           rgba(255,255,255,0.06);
+      --accent:          #3987e5;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  header.masthead { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  header.masthead h1 { font-size: 22px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .updated { color: var(--text-muted); font-size: 12.5px; }
+  .subtitle { color: var(--text-secondary); margin: 0 0 20px; font-size: 13.5px; }
+
+  /* ---- filter row ---- */
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 20px;
+  }
+  .seg {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-1); overflow: hidden;
+  }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: var(--text-secondary);
+    font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .seg button:hover { background: var(--ghost); }
+  .seg button[aria-pressed="true"] {
+    background: var(--ghost); color: var(--text-primary); font-weight: 600;
+  }
+  .seg button + button { border-left: 1px solid var(--border); }
+  select, input[type="search"] {
+    font: inherit; font-size: 13px; color: var(--text-primary);
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px;
+  }
+  input[type="search"] { width: 230px; }
+  select:focus-visible, input:focus-visible, .seg button:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+
+  /* ---- KPI row ---- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .tile .label { color: var(--text-secondary); font-size: 12.5px; margin-bottom: 4px; }
+  .tile .value { font-size: 30px; font-weight: 600; line-height: 1.1; }
+  .tile .note  { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+
+  /* ---- cards / charts ---- */
+  .grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px;
+  }
+  .card h2 { font-size: 14px; font-weight: 650; margin: 0 0 2px; }
+  .card .sub { color: var(--text-muted); font-size: 12px; margin: 0 0 12px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .datatoggle {
+    appearance: none; border: 0; background: none; color: var(--text-muted);
+    font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0;
+  }
+  .datatoggle:hover { color: var(--text-secondary); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12.5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font: 11.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-muted); }
+  svg .val { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .chartdata { overflow-x: auto; margin-top: 10px; }
+  .chartdata table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+  .chartdata th, .chartdata td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  .chartdata th:first-child, .chartdata td:first-child { text-align: left; }
+  .chartdata th { color: var(--text-secondary); font-weight: 600; }
+
+  /* ---- tooltip ---- */
+  .tip {
+    position: fixed; z-index: 30; pointer-events: none; display: none;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.18); padding: 8px 10px; font-size: 12.5px; min-width: 130px;
+  }
+  .tip .t-title { color: var(--text-muted); font-size: 11.5px; margin-bottom: 4px; }
+  .tip .t-row { display: flex; align-items: center; gap: 7px; margin: 2px 0; }
+  .tip .t-key { width: 12px; height: 0; border-top: 3px solid; border-radius: 2px; flex: none; }
+  .tip .t-val { font-weight: 650; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+  .tip .t-name { color: var(--text-secondary); }
+
+  /* ---- deal list ---- */
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 10px; }
+  .list-head h2 { font-size: 15px; font-weight: 650; margin: 0; }
+  .count { color: var(--text-muted); font-size: 12.5px; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
+  table.deals { border-collapse: collapse; width: 100%; min-width: 880px; font-size: 13px; }
+  table.deals th {
+    text-align: left; color: var(--text-secondary); font-weight: 600; font-size: 12px;
+    padding: 10px 12px; border-bottom: 1px solid var(--grid); white-space: nowrap;
+    position: sticky; top: 0; background: var(--surface-1);
+  }
+  table.deals td { padding: 10px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  table.deals th:nth-child(2) { width: 40%; }
+  table.deals tr:last-child td { border-bottom: 0; }
+  table.deals tr:hover td { background: var(--ghost); }
+  td.datecol { white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .deal-target { font-weight: 600; }
+  .deal-headline { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; max-width: 480px; }
+  .deal-headline a { color: inherit; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12.5px; color: var(--text-primary); }
+  .badge .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .srclink { color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+  .empty { padding: 28px; text-align: center; color: var(--text-muted); }
+  footer { margin-top: 20px; color: var(--text-muted); font-size: 12px; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<script type="application/json" id="ma-data">{"generatedAt": "2026-07-13T07:42:35Z", "items": [{"id": "guggenheim-stake-sale", "target": "Guggenheim Investments (stake)", "acquirer": "TBD — insurers / sovereign wealth funds", "stage": "in_discussion", "segment": "asset_management", "region": "North America", "dealValue": "Minority stake (exploratory)", "targetAUM": "$250B", "date": "2026-06-25", "dateApprox": true, "headline": "Guggenheim said to weigh stake sale for $250B asset-management unit", "summary": "In early-stage talks with global insurers, sovereign wealth funds and investment pools across Europe, the Middle East and Asia. No deal may result.", "url": "https://www.wealthmanagement.com/ria-news/guggenheim-said-to-weigh-stake-sale-for-250-billion-manager", "source": "WealthManagement.com / Bloomberg", "curated": true}, {"id": "fusioniq-marstone", "target": "Marstone", "acquirer": "FusionIQ", "stage": "completed", "segment": "fintech_platform", "region": "North America", "dealValue": "Undisclosed", "targetAUM": "—", "date": "2026-06-22", "dateApprox": false, "headline": "FusionIQ completes acquisition of digital wealth pioneer Marstone", "summary": "Combines two digital-wealth platforms serving banks, credit unions and wealth managers, with integrations across custodians including Pershing.", "url": "https://finance.yahoo.com/markets/stocks/articles/fusioniq-acquires-marstone-uniting-two-140000743.html", "source": "Yahoo Finance", "curated": true}, {"id": "modern-wealth-fl-ria", "target": "LPL-affiliated Florida RIA", "acquirer": "Modern Wealth Management", "stage": "announced", "segment": "wealth_ria", "region": "North America", "dealValue": "Undisclosed", "targetAUM": "$1.1B", "date": "2026-06-20", "dateApprox": true, "headline": "Modern Wealth buys LPL-affiliated RIA managing $1.1B in Florida", "summary": "Adds a $1.1B Florida practice to Modern Wealth's fast-growing national RIA.", "url": "https://www.advisorhub.com/modern-wealth-buys-lpl-affiliated-ria-managing-1-1-billion-in-florida/", "source": "AdvisorHub", "curated": true}, {"id": "rfg-rva-wealth", "target": "RVA Wealth Management", "acquirer": "RFG Advisory", "stage": "announced", "segment": "wealth_ria", "region": "North America", "dealValue": "Majority stake", "targetAUM": "—", "date": "2026-06-18", "dateApprox": true, "headline": "RFG Advisory makes first majority acquisition of a platform RIA", "summary": "RFG expands its capital solutions program with a majority investment in RVA Wealth Management.", "url": "https://www.wealthmanagement.com/ria-news/rfg-advisory-expands-capital-solutions-with-first-majority-acquisition-of-rva-wealth-management", "source": "WealthManagement.com", "curated": true}, {"id": "cetera-matkovic", "target": "Matkovic Financial Group", "acquirer": "Cetera", "stage": "announced", "segment": "wealth_ria", "region": "North America", "dealValue": "Undisclosed", "targetAUM": "—", "date": "2026-06-15", "dateApprox": true, "headline": "Cetera's RIA platform growth continues with acquisition of Matkovic Financial Group", "summary": "Continues Cetera's build-out of its owned-RIA platform.", "url": "https://www.prnewswire.com/news-releases/ceteras-ria-platform-growth-continues-with-acquisition-of-matkovic-financial-group-302729381.html", "source": "PR Newswire", "curated": true}, {"id": "mercer-altamarcam", "target": "AltamarCAM Partners", "acquirer": "Mercer (Marsh McLennan)", "stage": "announced", "segment": "asset_management", "region": "Europe", "dealValue": "Undisclosed", "targetAUM": "$22B", "date": "2026-06-10", "dateApprox": true, "headline": "Mercer to acquire private markets manager AltamarCAM", "summary": "Adds secondaries, co-investments, evergreen strategies and tailored private-markets mandates. Subject to regulatory approvals; completion expected in H2 2026.", "url": "https://www.investmentnews.com/alternatives/mercer-to-boost-private-markets-scale-through-altamarcam-acquisition/265796", "source": "InvestmentNews", "curated": true}, {"id": "captrust-meritage", "target": "Meritage Portfolio Management", "acquirer": "Captrust", "stage": "announced", "segment": "wealth_ria", "region": "North America", "dealValue": "Undisclosed", "targetAUM": "$2.4B", "date": "2026-05-15", "dateApprox": true, "headline": "Captrust acquires Kansas City firm Meritage Portfolio Management", "summary": "Nine-advisor firm managing $2.4B joins Captrust's national platform.", "url": "https://www.marketsgroup.org/news/us-ria-ma-update-more-than-100b-already-on-the-move-in-2026", "source": "Markets Group", "curated": true}, {"id": "carlyle-mai-capital", "target": "MAI Capital Management", "acquirer": "Carlyle", "stage": "announced", "segment": "wealth_ria", "region": "North America", "dealValue": "Majority stake", "targetAUM": "$72.6B", "date": "2026-03-15", "dateApprox": true, "headline": "Carlyle takes majority stake in $72.6B RIA MAI Capital Management", "summary": "Part of the record Q1 2026 RIA consolidation wave — 142 transactions and $1.67T of AUM changed hands in the quarter per Echelon.", "url": "https://www.investmentnews.com/ria-news/ria-ma-hits-new-quarterly-record-in-q1-2026-with-167-trillion-in-deals/266421", "source": "InvestmentNews / Echelon", "curated": true}, {"id": "creative-planning-maseco", "target": "MASECO Private Wealth (UK)", "acquirer": "Creative Planning", "stage": "announced", "segment": "wealth_ria", "region": "Europe", "dealValue": "Undisclosed", "targetAUM": "$5B+", "date": "2026-03-15", "dateApprox": true, "headline": "Creative Planning buys UK-based MASECO Private Wealth", "summary": "$5B+ AUM London firm specialising in US-connected clients; Creative Planning's second cross-border deal of 2026.", "url": "https://www.marketsgroup.org/news/us-ria-ma-update-more-than-100b-already-on-the-move-in-2026", "source": "Markets Group", "curated": true}, {"id": "bain-perpetual-wealth", "target": "Perpetual Wealth Management (Australia)", "acquirer": "Bain Capital", "stage": "announced", "segment": "wealth_ria", "region": "APAC", "dealValue": "Undisclosed", "targetAUM": "—", "date": "2026-03-10", "dateApprox": true, "headline": "Bain Capital proposes acquisition of Perpetual's Australian wealth management business", "summary": "Carve-out of Perpetual's wealth arm continues private equity's push into APAC wealth management.", "url": "https://www.pwc.com/gx/en/services/deals/trends/financial-services.html", "source": "PwC FS M&A outlook", "curated": true}, {"id": "nuveen-schroders", "target": "Schroders", "acquirer": "Nuveen (TIAA)", "stage": "announced", "segment": "asset_management", "region": "Europe", "dealValue": "£9.9B (~$13.4B)", "targetAUM": "$1.1T", "date": "2026-02-16", "dateApprox": true, "headline": "Nuveen agrees £9.9bn cash acquisition of Schroders, creating ~$2.5T active manager", "summary": "Recommended cash offer of £5.90/share plus up to 22p in dividends. Shareholders approved with 99.9% of votes cast; completion expected Q4 2026. Schroders keeps its brand and London as its largest office, ending 222 years of family control.", "url": "https://funds-europe.com/schroders-agrees-9-9bn-sale-to-nuveen-ending-200-years-of-family-control/", "source": "Funds Europe", "curated": true}, {"id": "dws-combination-talks", "target": "DWS Group", "acquirer": "TBD — European peers", "stage": "rumored", "segment": "asset_management", "region": "Europe", "dealValue": "—", "targetAUM": "—", "date": "2026-01-20", "dateApprox": true, "headline": "DWS repeatedly linked to European asset-management combinations", "summary": "DWS, Amundi and Allianz Global Investors have held on-and-off talks about various combinations as fee pressure drives European scale-seeking.", "url": "https://www.bloomberg.com/graphics/2025-europe-asset-management/", "source": "Bloomberg", "curated": true}, {"id": "creative-planning-baseline", "target": "Baseline Wealth Management (Switzerland)", "acquirer": "Creative Planning", "stage": "announced", "segment": "wealth_ria", "region": "Europe", "dealValue": "Undisclosed", "targetAUM": "$1B+", "date": "2026-01-15", "dateApprox": true, "headline": "Creative Planning acquires Swiss RIA Baseline Wealth Management", "summary": "First of two international acquisitions by Creative Planning in early 2026 as US consolidators push into Europe.", "url": "https://www.marketsgroup.org/news/us-ria-ma-update-more-than-100b-already-on-the-move-in-2026", "source": "Markets Group", "curated": true}, {"id": "amundi-agi", "target": "Allianz Global Investors", "acquirer": "Amundi", "stage": "rumored", "segment": "asset_management", "region": "Europe", "dealValue": "—", "targetAUM": "—", "date": "2025-12-15", "dateApprox": true, "headline": "Amundi–Allianz Global Investors combination talks reported on-again, off-again", "summary": "Talks about combining with Allianz's European fund unit reportedly fell apart over control of the combined business, but European consolidation pressure keeps a revival in play.", "url": "https://www.bloomberg.com/graphics/2025-europe-asset-management/", "source": "Bloomberg", "curated": true}, {"id": "corient-stonehage-fleming", "target": "Stonehage Fleming & Stanhope Capital", "acquirer": "Corient (CI Financial)", "stage": "announced", "segment": "wealth_ria", "region": "Europe", "dealValue": "Undisclosed", "targetAUM": "—", "date": "2025-11-15", "dateApprox": true, "headline": "Corient's twin European multi-family-office deals head toward H1 2026 close", "summary": "Miami-based Corient's acquisitions of London multi-family offices Stonehage Fleming and Stanhope Capital, announced in 2025, were expected to complete in H1 2026.", "url": "https://www.wealthbriefing.com/html/article.php/summary-of-major-wealth-management,-private-bank-m&a-deals-for-2025", "source": "WealthBriefing", "curated": true}]}</script>
+<div class="wrap">
+  <header class="masthead">
+    <h1>Asset &amp; Wealth Management M&amp;A Tracker</h1>
+    <span class="updated" id="updated"></span>
+  </header>
+  <p class="subtitle">Announced, in-discussion and rumored deals across asset managers, wealth management / RIAs, and adjacent fintech &amp; platforms — global coverage.</p>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <div class="seg" id="rangeSeg" role="group" aria-label="Date range">
+      <button data-range="90">Last 90 days</button>
+      <button data-range="365">Last 12 months</button>
+      <button data-range="all" aria-pressed="true">All time</button>
+    </div>
+    <div class="seg" id="stageSeg" role="group" aria-label="Deal stage">
+      <button data-stage="all" aria-pressed="true">All stages</button>
+      <button data-stage="announced">Announced</button>
+      <button data-stage="in_discussion">In discussion</button>
+      <button data-stage="rumored">Rumored</button>
+      <button data-stage="completed">Completed</button>
+    </div>
+    <select id="segmentSel" aria-label="Segment">
+      <option value="all">All segments</option>
+      <option value="asset_management">Asset management</option>
+      <option value="wealth_ria">Wealth / RIA</option>
+      <option value="fintech_platform">Fintech &amp; platforms</option>
+    </select>
+    <select id="regionSel" aria-label="Region">
+      <option value="all">All regions</option>
+    </select>
+    <input type="search" id="searchBox" placeholder="Search deals…" aria-label="Search deals">
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="chart-head">
+        <div>
+          <h2>Deal flow by month</h2>
+          <p class="sub">Tracked items per month, by stage</p>
+        </div>
+        <button class="datatoggle" id="monthlyToggle" aria-expanded="false">View data</button>
+      </div>
+      <div id="monthlyChart"></div>
+      <ul class="legend" id="monthlyLegend"></ul>
+      <div class="chartdata" id="monthlyData" hidden></div>
+    </div>
+    <div class="card">
+      <div class="chart-head">
+        <div>
+          <h2>By segment</h2>
+          <p class="sub">Tracked items in current filter</p>
+        </div>
+      </div>
+      <div id="segmentChart"></div>
+    </div>
+  </div>
+
+  <div class="list-head">
+    <h2>Deals &amp; news</h2>
+    <span class="count" id="dealCount"></span>
+  </div>
+  <div class="tablewrap">
+    <table class="deals" id="dealTable">
+      <thead>
+        <tr>
+          <th>Date</th><th>Deal</th><th>Stage</th><th>Segment</th><th>Region</th><th>Value / target AUM</th><th>Source</th>
+        </tr>
+      </thead>
+      <tbody id="dealBody"></tbody>
+    </table>
+    <div class="empty" id="emptyMsg" hidden>No deals match the current filters.</div>
+  </div>
+
+  <footer>
+    Curated seed data plus items pulled from public news feeds by <code>refresh.py</code>.
+    Headlines link to the original source; stages are keyword-classified and worth verifying before use.
+  </footer>
+</div>
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var RAW = JSON.parse(document.getElementById("ma-data").textContent);
+
+  var STAGES = [
+    { key: "announced",     label: "Announced" },
+    { key: "in_discussion", label: "In discussion" },
+    { key: "rumored",       label: "Rumored" },
+    { key: "completed",     label: "Completed" }
+  ];
+  var SEGMENTS = {
+    asset_management: "Asset management",
+    wealth_ria:       "Wealth / RIA",
+    fintech_platform: "Fintech & platforms"
+  };
+
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+  function stageColor(key) { return css("--stage-" + key.replace(/_/g, "-")); }
+
+  var state = { range: "all", stage: "all", segment: "all", region: "all", q: "" };
+
+  var items = RAW.items.slice().sort(function (a, b) { return b.date < a.date ? -1 : 1; });
+
+  /* ---------- header ---------- */
+  var upd = document.getElementById("updated");
+  if (RAW.generatedAt) {
+    var d = new Date(RAW.generatedAt);
+    upd.textContent = "Data refreshed " + d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  /* ---------- region options ---------- */
+  var regions = [];
+  items.forEach(function (it) {
+    if (it.region && regions.indexOf(it.region) < 0) regions.push(it.region);
+  });
+  regions.sort();
+  var regionSel = document.getElementById("regionSel");
+  regions.forEach(function (r) {
+    var o = document.createElement("option");
+    o.value = r; o.textContent = r;
+    regionSel.appendChild(o);
+  });
+
+  /* ---------- filtering ---------- */
+  function filtered() {
+    var cutoff = null;
+    if (state.range !== "all") {
+      cutoff = new Date(Date.now() - Number(state.range) * 86400000);
+    }
+    var q = state.q.toLowerCase();
+    return items.filter(function (it) {
+      if (cutoff && new Date(it.date) < cutoff) return false;
+      if (state.stage !== "all" && it.stage !== state.stage) return false;
+      if (state.segment !== "all" && it.segment !== state.segment) return false;
+      if (state.region !== "all" && it.region !== state.region) return false;
+      if (q) {
+        var hay = (it.target + " " + it.acquirer + " " + it.headline + " " + (it.summary || "")).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  /* ---------- KPIs ---------- */
+  function renderKpis(rows) {
+    var host = document.getElementById("kpis");
+    host.textContent = "";
+    var now = Date.now();
+    var last30 = rows.filter(function (it) { return now - new Date(it.date).getTime() <= 30 * 86400000; }).length;
+    var announced = rows.filter(function (it) { return it.stage === "announced"; }).length;
+    var pipeline  = rows.filter(function (it) { return it.stage === "in_discussion" || it.stage === "rumored"; }).length;
+    var tiles = [
+      { label: "Deals tracked", value: rows.length, note: "in current filter" },
+      { label: "Announced", value: announced, note: "signed / agreed deals" },
+      { label: "In discussion or rumored", value: pipeline, note: "pipeline to watch" },
+      { label: "New in last 30 days", value: last30, note: "by item date" }
+    ];
+    tiles.forEach(function (t) {
+      var el = document.createElement("div"); el.className = "tile";
+      var l = document.createElement("div"); l.className = "label"; l.textContent = t.label;
+      var v = document.createElement("div"); v.className = "value"; v.textContent = String(t.value);
+      var n = document.createElement("div"); n.className = "note"; n.textContent = t.note;
+      el.appendChild(l); el.appendChild(v); el.appendChild(n);
+      host.appendChild(el);
+    });
+  }
+
+  /* ---------- tooltip ---------- */
+  var tip = document.getElementById("tip");
+  function showTip(x, y, title, rows) {
+    tip.textContent = "";
+    var t = document.createElement("div"); t.className = "t-title"; t.textContent = title;
+    tip.appendChild(t);
+    rows.forEach(function (r) {
+      var row = document.createElement("div"); row.className = "t-row";
+      var key = document.createElement("span"); key.className = "t-key"; key.style.borderTopColor = r.color;
+      var name = document.createElement("span"); name.className = "t-name"; name.textContent = r.name;
+      var val = document.createElement("span"); val.className = "t-val"; val.textContent = String(r.value);
+      row.appendChild(key); row.appendChild(name); row.appendChild(val);
+      tip.appendChild(row);
+    });
+    tip.style.display = "block";
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = x + 14, top = y - h - 10;
+    if (left + w > window.innerWidth - 8) left = x - w - 14;
+    if (top < 8) top = y + 14;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  /* ---------- monthly stacked columns ---------- */
+  function monthLabel(ym) {
+    var p = ym.split("-");
+    var names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return names[Number(p[1]) - 1] + " " + p[0].slice(2);
+  }
+
+  function renderMonthly(rows) {
+    var host = document.getElementById("monthlyChart");
+    host.textContent = "";
+    var byMonth = {};
+    rows.forEach(function (it) {
+      var ym = it.date.slice(0, 7);
+      if (!byMonth[ym]) {
+        byMonth[ym] = {};
+        STAGES.forEach(function (s) { byMonth[ym][s.key] = 0; });
+      }
+      byMonth[ym][it.stage] = (byMonth[ym][it.stage] || 0) + 1;
+    });
+    var present = Object.keys(byMonth).sort();
+    var months = [];
+    if (present.length) {
+      // continuous month range from first data month through the current month
+      var nowD = new Date();
+      var endYm = nowD.getFullYear() + "-" + String(nowD.getMonth() + 1).padStart(2, "0");
+      if (present[present.length - 1] > endYm) endYm = present[present.length - 1];
+      var cur = present[0];
+      while (cur <= endYm && months.length < 36) {
+        months.push(cur);
+        if (!byMonth[cur]) {
+          byMonth[cur] = {};
+          STAGES.forEach(function (s) { byMonth[cur][s.key] = 0; });
+        }
+        var y = Number(cur.slice(0, 4)), mo = Number(cur.slice(5, 7)) + 1;
+        if (mo > 12) { mo = 1; y++; }
+        cur = y + "-" + String(mo).padStart(2, "0");
+      }
+    }
+    if (!months.length) {
+      var p = document.createElement("p"); p.className = "sub"; p.textContent = "No data in this range.";
+      host.appendChild(p);
+      renderMonthlyTable(months, byMonth);
+      return;
+    }
+
+    var W = 640, H = 220, padL = 28, padR = 8, padT = 14, padB = 24;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var maxTotal = 0;
+    months.forEach(function (m) {
+      var t = 0; STAGES.forEach(function (s) { t += byMonth[m][s.key]; });
+      if (t > maxTotal) maxTotal = t;
+    });
+    var yMax = Math.max(2, Math.ceil(maxTotal / 2) * 2);
+
+    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Stacked column chart of tracked deals per month by stage" });
+
+    for (var g = 0; g <= yMax; g += yMax > 6 ? 2 : 1) {
+      var gy = padT + plotH - (g / yMax) * plotH;
+      svg.appendChild(svgEl("line", { x1: padL, x2: W - padR, y1: gy, y2: gy,
+        stroke: g === 0 ? css("--baseline") : css("--grid"), "stroke-width": 1 }));
+      var tick = svgEl("text", { x: padL - 6, y: gy + 3.5, "text-anchor": "end" });
+      tick.textContent = String(g);
+      svg.appendChild(tick);
+    }
+
+    var band = plotW / months.length;
+    var barW = Math.min(24, band * 0.55);
+    var GAP = 2;
+    var labelEvery = Math.ceil(months.length / 12);
+
+    months.forEach(function (m, i) {
+      var cx = padL + band * i + band / 2;
+      var x = cx - barW / 2;
+      var yCursor = padT + plotH;
+      var total = 0;
+      var present = STAGES.filter(function (s) { return byMonth[m][s.key] > 0; });
+      present.forEach(function (s, si) {
+        var v = byMonth[m][s.key];
+        total += v;
+        var hpx = (v / yMax) * plotH;
+        var isTop = si === present.length - 1;
+        var segH = Math.max(1, hpx - (si > 0 ? GAP : 0));
+        var y = yCursor - hpx;
+        var rect;
+        if (isTop) {
+          var r = Math.min(4, segH / 2, barW / 2);
+          var yy = y, hh = segH;
+          rect = svgEl("path", { d:
+            "M" + x + "," + (yy + hh) +
+            " L" + x + "," + (yy + r) +
+            " Q" + x + "," + yy + " " + (x + r) + "," + yy +
+            " L" + (x + barW - r) + "," + yy +
+            " Q" + (x + barW) + "," + yy + " " + (x + barW) + "," + (yy + r) +
+            " L" + (x + barW) + "," + (yy + hh) + " Z",
+            fill: stageColor(s.key) });
+        } else {
+          rect = svgEl("rect", { x: x, y: y, width: barW, height: segH, fill: stageColor(s.key) });
+        }
+        svg.appendChild(rect);
+        yCursor = y - 0; // next segment sits above; gap handled by segH shrink
+      });
+
+      if (total > 0) {
+        var capY = padT + plotH - (total / yMax) * plotH - 5;
+        var lab = svgEl("text", { x: cx, y: capY, "text-anchor": "middle", "class": "val" });
+        lab.textContent = String(total);
+        svg.appendChild(lab);
+      }
+
+      if (i % labelEvery === 0) {
+        var xl = svgEl("text", { x: cx, y: H - 8, "text-anchor": "middle" });
+        xl.textContent = monthLabel(m);
+        svg.appendChild(xl);
+      }
+
+      var hit = svgEl("rect", { x: padL + band * i, y: padT, width: band, height: plotH,
+        fill: "transparent", tabindex: "0", role: "img" });
+      hit.setAttribute("aria-label", monthLabel(m) + ": " + total + " deals");
+      function onMove(ev) {
+        var pt = ev.touches ? ev.touches[0] : ev;
+        var rowsT = STAGES.filter(function (s) { return byMonth[m][s.key] > 0; })
+          .map(function (s) { return { name: s.label, value: byMonth[m][s.key], color: stageColor(s.key) }; });
+        rowsT.push({ name: "Total", value: total, color: "transparent" });
+        showTip(pt.clientX !== undefined ? pt.clientX : 0, pt.clientY !== undefined ? pt.clientY : 0, monthLabel(m), rowsT);
+      }
+      hit.addEventListener("pointermove", onMove);
+      hit.addEventListener("pointerleave", hideTip);
+      hit.addEventListener("focus", function () {
+        var b = hit.getBoundingClientRect();
+        onMove({ clientX: b.left + b.width / 2, clientY: b.top + 30 });
+      });
+      hit.addEventListener("blur", hideTip);
+      svg.appendChild(hit);
+    });
+
+    host.appendChild(svg);
+    renderMonthlyTable(months, byMonth);
+  }
+
+  function renderMonthlyTable(months, byMonth) {
+    var host = document.getElementById("monthlyData");
+    host.textContent = "";
+    var table = document.createElement("table");
+    var thead = document.createElement("thead");
+    var hr = document.createElement("tr");
+    ["Month"].concat(STAGES.map(function (s) { return s.label; })).concat(["Total"]).forEach(function (h) {
+      var th = document.createElement("th"); th.textContent = h; hr.appendChild(th);
+    });
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    months.forEach(function (m) {
+      var tr = document.createElement("tr");
+      var td0 = document.createElement("td"); td0.textContent = monthLabel(m); tr.appendChild(td0);
+      var tot = 0;
+      STAGES.forEach(function (s) {
+        var td = document.createElement("td"); td.textContent = String(byMonth[m][s.key]); tr.appendChild(td);
+        tot += byMonth[m][s.key];
+      });
+      var tdt = document.createElement("td"); tdt.textContent = String(tot); tr.appendChild(tdt);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    host.appendChild(table);
+  }
+
+  function renderMonthlyLegend() {
+    var host = document.getElementById("monthlyLegend");
+    host.textContent = "";
+    STAGES.forEach(function (s) {
+      var li = document.createElement("li");
+      var sw = document.createElement("span"); sw.className = "swatch"; sw.style.background = stageColor(s.key);
+      li.appendChild(sw);
+      li.appendChild(document.createTextNode(s.label));
+      host.appendChild(li);
+    });
+  }
+
+  /* ---------- segment horizontal bars (single hue: magnitude) ---------- */
+  function renderSegments(rows) {
+    var host = document.getElementById("segmentChart");
+    host.textContent = "";
+    var counts = {};
+    Object.keys(SEGMENTS).forEach(function (k) { counts[k] = 0; });
+    rows.forEach(function (it) { if (counts[it.segment] !== undefined) counts[it.segment]++; });
+    var keys = Object.keys(SEGMENTS);
+    var maxV = Math.max.apply(null, keys.map(function (k) { return counts[k]; }).concat([1]));
+
+    var W = 420, rowH = 44, padT = 6, H = padT + rowH * keys.length + 6;
+    var labelW = 128, padR = 34;
+    var plotW = W - labelW - padR;
+
+    var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Bar chart of tracked deals by segment" });
+
+    keys.forEach(function (k, i) {
+      var y = padT + rowH * i + rowH / 2;
+      var name = svgEl("text", { x: labelW - 10, y: y + 4, "text-anchor": "end" });
+      name.textContent = SEGMENTS[k];
+      svg.appendChild(name);
+
+      var w = (counts[k] / maxV) * plotW;
+      var bh = 18;
+      var by = y - bh / 2;
+      if (counts[k] > 0) {
+        var r = Math.min(4, w / 2);
+        var bar = svgEl("path", { d:
+          "M" + labelW + "," + by +
+          " L" + (labelW + w - r) + "," + by +
+          " Q" + (labelW + w) + "," + by + " " + (labelW + w) + "," + (by + r) +
+          " L" + (labelW + w) + "," + (by + bh - r) +
+          " Q" + (labelW + w) + "," + (by + bh) + " " + (labelW + w - r) + "," + (by + bh) +
+          " L" + labelW + "," + (by + bh) + " Z",
+          fill: css("--seq") });
+        svg.appendChild(bar);
+      }
+      var val = svgEl("text", { x: labelW + w + 8, y: y + 4, "class": "val" });
+      val.textContent = String(counts[k]);
+      svg.appendChild(val);
+
+      var hit = svgEl("rect", { x: 0, y: padT + rowH * i, width: W, height: rowH, fill: "transparent", tabindex: "0" });
+      hit.setAttribute("aria-label", SEGMENTS[k] + ": " + counts[k] + " deals");
+      hit.addEventListener("pointermove", function (ev) {
+        showTip(ev.clientX, ev.clientY, SEGMENTS[k],
+          [{ name: "Deals", value: counts[k], color: css("--seq") }]);
+      });
+      hit.addEventListener("pointerleave", hideTip);
+      hit.addEventListener("blur", hideTip);
+      svg.appendChild(hit);
+    });
+
+    var base = svgEl("line", { x1: labelW, x2: labelW, y1: padT, y2: H - 6,
+      stroke: css("--baseline"), "stroke-width": 1 });
+    svg.appendChild(base);
+    host.appendChild(svg);
+  }
+
+  /* ---------- deal table ---------- */
+  function fmtDate(it) {
+    var d = new Date(it.date + "T00:00:00");
+    if (it.dateApprox) {
+      return d.toLocaleDateString(undefined, { year: "numeric", month: "short" });
+    }
+    return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  function stageLabel(key) {
+    for (var i = 0; i < STAGES.length; i++) if (STAGES[i].key === key) return STAGES[i].label;
+    return key;
+  }
+
+  function renderTable(rows) {
+    var body = document.getElementById("dealBody");
+    body.textContent = "";
+    document.getElementById("dealCount").textContent =
+      rows.length + (rows.length === 1 ? " item" : " items");
+    document.getElementById("emptyMsg").hidden = rows.length > 0;
+    document.getElementById("dealTable").style.display = rows.length ? "" : "none";
+
+    rows.forEach(function (it) {
+      var tr = document.createElement("tr");
+
+      var tdD = document.createElement("td"); tdD.className = "datecol"; tdD.textContent = fmtDate(it);
+      tr.appendChild(tdD);
+
+      var tdDeal = document.createElement("td");
+      var t = document.createElement("div"); t.className = "deal-target";
+      t.textContent = it.acquirer && it.acquirer !== "—" ? it.acquirer + " → " + it.target : it.target;
+      var h = document.createElement("div"); h.className = "deal-headline";
+      if (it.url) {
+        var a = document.createElement("a"); a.href = it.url; a.rel = "noopener"; a.target = "_blank";
+        a.textContent = it.headline;
+        h.appendChild(a);
+      } else {
+        h.textContent = it.headline;
+      }
+      tdDeal.appendChild(t); tdDeal.appendChild(h);
+      tr.appendChild(tdDeal);
+
+      var tdS = document.createElement("td");
+      var badge = document.createElement("span"); badge.className = "badge";
+      var dot = document.createElement("span"); dot.className = "dot"; dot.style.background = stageColor(it.stage);
+      badge.appendChild(dot);
+      badge.appendChild(document.createTextNode(stageLabel(it.stage)));
+      tdS.appendChild(badge);
+      tr.appendChild(tdS);
+
+      var tdSeg = document.createElement("td"); tdSeg.textContent = SEGMENTS[it.segment] || it.segment;
+      tr.appendChild(tdSeg);
+
+      var tdR = document.createElement("td"); tdR.textContent = it.region || "—";
+      tr.appendChild(tdR);
+
+      var tdV = document.createElement("td"); tdV.className = "num";
+      var parts = [];
+      if (it.dealValue && it.dealValue !== "—") parts.push(it.dealValue);
+      if (it.targetAUM && it.targetAUM !== "—") parts.push(it.targetAUM + " AUM");
+      tdV.textContent = parts.length ? parts.join(" · ") : "—";
+      tr.appendChild(tdV);
+
+      var tdSrc = document.createElement("td"); tdSrc.className = "srclink";
+      tdSrc.textContent = it.source || "—";
+      tr.appendChild(tdSrc);
+
+      body.appendChild(tr);
+    });
+  }
+
+  /* ---------- render everything ---------- */
+  function renderAll() {
+    var rows = filtered();
+    renderKpis(rows);
+    renderMonthly(rows);
+    renderMonthlyLegend();
+    renderSegments(rows);
+    renderTable(rows);
+  }
+
+  /* ---------- wiring ---------- */
+  function wireSeg(id, key) {
+    var seg = document.getElementById(id);
+    seg.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("button");
+      if (!btn) return;
+      Array.prototype.forEach.call(seg.querySelectorAll("button"), function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      state[key] = btn.getAttribute("data-" + (key === "range" ? "range" : "stage"));
+      renderAll();
+    });
+  }
+  wireSeg("rangeSeg", "range");
+  wireSeg("stageSeg", "stage");
+  document.getElementById("segmentSel").addEventListener("change", function () {
+    state.segment = this.value; renderAll();
+  });
+  regionSel.addEventListener("change", function () {
+    state.region = this.value; renderAll();
+  });
+  var searchT = null;
+  document.getElementById("searchBox").addEventListener("input", function () {
+    var v = this.value;
+    clearTimeout(searchT);
+    searchT = setTimeout(function () { state.q = v.trim(); renderAll(); }, 120);
+  });
+  document.getElementById("monthlyToggle").addEventListener("click", function () {
+    var box = document.getElementById("monthlyData");
+    var open = box.hidden;
+    box.hidden = !open;
+    this.setAttribute("aria-expanded", String(open));
+    this.textContent = open ? "Hide data" : "View data";
+  });
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
